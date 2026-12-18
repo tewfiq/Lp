@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title></title>
+<meta name="description" content="">
+<meta property="og:title" content="">
+<meta property="og:description" content="">
+<meta property="og:image" content="">
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --ink:#16100e; --paper:#f7f1e8; --cream:#fffaf2; --accent:#c8102e;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:auto}
+body{background:var(--ink);color:var(--cream);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+
+/* ---------- Nav ---------- */
+.nav{position:fixed;inset:0 0 auto 0;z-index:50;display:flex;justify-content:space-between;align-items:center;
+  padding:18px clamp(18px,4vw,44px);mix-blend-mode:difference;color:#fff}
+.nav .logo{font-weight:800;letter-spacing:.14em;font-size:13px}
+.nav nav{display:flex;gap:clamp(14px,3vw,34px);font-size:12px;font-weight:700;letter-spacing:.18em}
+.nav a{opacity:.92}.nav a:hover{opacity:1;text-decoration:underline;text-underline-offset:4px}
+
+/* ---------- Film (scroll scrub) ---------- */
+.film-track{position:relative}
+.film-sticky{position:sticky;top:0;height:100svh;overflow:hidden;background:#000}
+.film-sticky canvas{position:absolute;inset:0;width:100%;height:100%}
+.film-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28),transparent 30%,transparent 62%,rgba(0,0,0,.42));pointer-events:none}
+.hero-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
+  padding:clamp(20px,4vw,48px);pointer-events:none;transition:opacity .25s linear}
+.hero-ui .intro{max-width:34ch;font-size:clamp(15px,1.6vw,19px);line-height:1.45;text-shadow:0 1px 18px rgba(0,0,0,.55)}
+.hero-ui .greeting{font-family:var(--serif);font-style:italic;font-size:clamp(20px,2.4vw,30px);margin-top:18px}
+.wordmark{font-family:var(--serif);font-weight:700;line-height:.95;letter-spacing:-.01em;
+  font-size:clamp(44px,10.5vw,168px);white-space:nowrap;text-shadow:0 2px 34px rgba(0,0,0,.45)}
+.hero-card{position:absolute;right:clamp(20px,4vw,48px);bottom:clamp(120px,22vh,210px);max-width:300px;
+  background:rgba(23,19,16,.55);backdrop-filter:blur(14px);border:1px solid rgba(255,250,242,.25);
+  border-radius:18px;padding:18px 20px}
+.hero-card h3{font-size:13px;letter-spacing:.2em}
+.hero-card .price{font-family:var(--serif);font-size:22px;margin:6px 0}
+.hero-card p{font-size:14px;line-height:1.5;opacity:.92}
+.hero-card .meta{margin-top:12px;font-size:11px;letter-spacing:.22em;opacity:.75}
+.scroll-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);font-size:11px;
+  letter-spacing:.3em;opacity:.85;animation:hint 2.2s ease-in-out infinite}
+@keyframes hint{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,7px)}}
+
+.beat{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;
+  padding:0 clamp(20px,6vw,84px);pointer-events:none;opacity:0}
+.beat .ln{display:block;font-family:var(--serif);font-weight:700;line-height:.98;letter-spacing:-.01em;
+  font-size:clamp(42px,8.5vw,132px);text-shadow:0 2px 36px rgba(0,0,0,.5);transform:translateY(26px)}
+.beat .stats{display:flex;gap:clamp(18px,4vw,54px);margin-top:34px}
+.beat .stats div b{display:block;font-size:12px;letter-spacing:.26em;opacity:.85}
+.beat .stats div span{font-family:var(--serif);font-size:clamp(22px,3vw,38px)}
+
+/* ---------- Content sections ---------- */
+main{background:var(--paper);color:var(--ink)}
+.section{padding:clamp(72px,11vw,140px) clamp(20px,6vw,84px);max-width:1440px;margin:0 auto}
+.eyebrow{font-size:12px;font-weight:800;letter-spacing:.3em;color:var(--accent);margin-bottom:18px}
+h2.title{font-family:var(--serif);font-weight:700;line-height:.98;letter-spacing:-.01em;font-size:clamp(44px,7.5vw,112px)}
+.lede{max-width:56ch;font-size:clamp(16px,1.7vw,20px);line-height:1.6;margin-top:26px;color:#463c33}
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(36px,6vw,96px);margin-top:clamp(44px,6vw,76px)}
+.menu-grid h3{font-size:12px;font-weight:800;letter-spacing:.28em;text-transform:uppercase;
+  border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:8px}
+.item{display:flex;justify-content:space-between;gap:24px;padding:16px 0;border-bottom:1px solid rgba(23,19,16,.14)}
+.item .name{font-weight:800;letter-spacing:.06em;font-size:15px}
+.item .text{font-size:14px;line-height:1.5;color:#5a4f44;margin-top:4px;max-width:38ch}
+.item .price{font-family:var(--serif);font-size:20px;white-space:nowrap}
+.cta{display:inline-block;margin-top:48px;background:var(--ink);color:var(--cream);
+  padding:16px 30px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:.24em}
+.cta:hover{background:var(--accent)}
+.split{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(36px,6vw,96px);align-items:center}
+.split figure{border-radius:24px;overflow:hidden}
+.split figure img{width:100%;height:100%;object-fit:cover;aspect-ratio:4/3}
+.big-stats{display:flex;gap:clamp(22px,4vw,56px);margin-top:44px;flex-wrap:wrap}
+.big-stats div b{display:block;font-size:12px;letter-spacing:.26em;color:var(--accent)}
+.big-stats div span{font-family:var(--serif);font-size:clamp(26px,3.4vw,44px)}
+.address{font-family:var(--serif);font-size:clamp(24px,3vw,40px);line-height:1.25;margin-top:22px}
+.hours{margin-top:26px;font-size:15px;line-height:1.6;color:#463c33}
+.hours b{display:block;font-size:12px;letter-spacing:.28em;color:var(--ink);margin-bottom:6px}
+
+footer{background:var(--ink);color:var(--cream);padding:clamp(64px,9vw,110px) clamp(20px,6vw,84px) 40px}
+.foot-grid{display:grid;grid-template-columns:repeat(3,minmax(140px,220px));gap:40px;max-width:1440px;margin:0 auto}
+.foot-grid h4{font-size:12px;font-weight:800;letter-spacing:.28em;opacity:.65;margin-bottom:16px}
+.foot-grid a{display:block;padding:5px 0;font-size:16px;opacity:.92}
+.foot-grid a:hover{opacity:1;text-decoration:underline;text-underline-offset:4px}
+.foot-word{font-family:var(--serif);font-weight:700;white-space:nowrap;line-height:1;
+  font-size:clamp(38px,9.6vw,150px);text-align:center;margin-top:clamp(56px,8vw,96px)}
+.tagline{text-align:center;font-family:var(--serif);font-style:italic;font-size:clamp(18px,2.2vw,26px);opacity:.9;margin-top:14px}
+
+.reveal{opacity:0;transform:translateY(28px);transition:opacity .8s ease,transform .8s ease}
+.reveal.in{opacity:1;transform:none}
+
+@media (max-width:820px){
+  .nav{padding:14px 16px}
+  .nav .logo{font-size:11px;letter-spacing:.1em;white-space:nowrap}
+  .nav nav{gap:12px;font-size:10px;letter-spacing:.1em;white-space:nowrap}
+  .menu-grid,.split{grid-template-columns:1fr}
+  .foot-grid{grid-template-columns:1fr 1fr;gap:28px}
+  .hero-card{display:none}
+  .wordmark{font-size:clamp(34px,11.4vw,64px)}
+  .foot-word{font-size:clamp(30px,11.2vw,64px)}
+  .beat .ln{font-size:clamp(38px,12vw,72px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .scroll-hint{animation:none}
+  .reveal{opacity:1;transform:none;transition:none}
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <a class="logo" href="#top" id="nav-logo"></a>
+  <nav id="nav-links"></nav>
+</header>
+
+<section class="film-track" id="top">
+  <div class="film-sticky" id="film-sticky" role="img" aria-label="">
+    <canvas id="film-canvas"></canvas>
+    <div class="film-shade"></div>
+    <div class="hero-ui" id="hero-ui">
+      <p class="intro" id="hero-intro"></p>
+      <p class="greeting" id="hero-greeting"></p>
+      <h1 class="wordmark" id="hero-wordmark"></h1>
+    </div>
+    <aside class="hero-card" id="hero-card"></aside>
+    <div id="beats"></div>
+    <div class="scroll-hint">SCROLL</div>
+  </div>
+</section>
+
+<main id="content"></main>
+<footer id="footer"></footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   SCROLL-FILM TEMPLATE — moteur
+   Entrées : content.json (tout le contenu) + assets/ (clips + stills)
+   Principe : le scroll pilote une vidéo de ~8,5 s découpée en 2 clips.
+   Desktop : décodage WebCodecs (VideoDecoder) dans un worker Blob,
+             frames ImageBitmap en cache LRU, dessin cover sur canvas.
+   Mobile / WebKit : fallback vidéo native (seek piloté par le scroll)
+             sur des clips all-intra 720p, même canvas, mêmes ancres.
+   ===================================================================== */
+const $ = (s, r=document) => r.querySelector(s);
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+const smooth = t => t*t*(3-2*t);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let C = null;            // content.json
+let TOTAL = 0;           // nombre total de frames
+let OFFSETS = [];        // offset de frame de chaque clip
+let targetFrame = 0;     // frame visée par le scroll (float)
+let currentFrame = 0;    // frame affichée (float, lissée)
+const canvas = $("#film-canvas"), ctx = canvas.getContext("2d");
+
+/* ---------- Rendu du contenu depuis content.json ---------- */
+function renderContent(){
+  document.documentElement.lang = C.lang || "en";
+  document.title = C.meta.title;
+  $('meta[name="description"]').content = C.meta.description || "";
+  $('meta[property="og:title"]').content = C.meta.ogTitle || C.meta.title;
+  $('meta[property="og:description"]').content = C.meta.ogDescription || "";
+  $('meta[property="og:image"]').content = C.meta.ogImage || "";
+  const pre = document.createElement("link");
+  pre.rel = "preload"; pre.as = "image"; pre.href = C.film.stills[0].src;
+  document.head.appendChild(pre);
+  $("#film-sticky").setAttribute("aria-label", C.film.ariaLabel || C.brand.name);
+  $("#nav-logo").textContent = C.brand.wordmark;
+  $("#nav-links").innerHTML = C.nav.map(l =>
+    `<a href="${esc(l.href)}">${esc(l.label)}</a>`).join("");
+  $("#hero-intro").textContent = C.hero.intro;
+  $("#hero-greeting").textContent = C.hero.greeting || "";
+  $("#hero-wordmark").textContent = C.brand.wordmark;
+  const card = C.hero.card;
+  $("#hero-card").innerHTML = card ? `
+    <h3>${esc(card.title)}</h3><div class="price">${esc(card.price)}</div>
+    <p>${esc(card.text)}</p><div class="meta">${esc(card.meta)}</div>` : "";
+  $("#hero-card").style.display = card ? "" : "none";
+
+  $("#beats").innerHTML = C.beats.map((b,i) => `
+    <div class="beat" data-beat="${i}">
+      ${b.lines.map(l => `<span class="ln">${esc(l)}</span>`).join("")}
+      ${b.stats ? `<div class="stats">${b.stats.map(s =>
+        `<div><b>${esc(s.label)}</b><span>${esc(s.value)}</span></div>`).join("")}</div>` : ""}
+    </div>`).join("");
+
+  const menu = C.menu, story = C.story, visit = C.visit;
+  $("#content").innerHTML = `
+  <section class="section" id="${esc(menu.id)}">
+    <h2 class="title reveal">${menu.titleLines.map(esc).join("<br>")}</h2>
+    <p class="lede reveal">${esc(menu.intro)}</p>
+    <div class="menu-grid">
+      ${menu.columns.map(col => `<div class="reveal"><h3>${esc(col.title)}</h3>
+        ${col.items.map(it => `<div class="item"><div>
+          <div class="name">${esc(it.name)}</div>
+          <div class="text">${esc(it.text)}</div></div>
+          <div class="price">${esc(it.price)}</div></div>`).join("")}
+      </div>`).join("")}
+    </div>
+    ${menu.cta ? `<a class="cta reveal" href="${esc(menu.cta.href)}">${esc(menu.cta.label)}</a>` : ""}
+  </section>
+  <section class="section" id="${esc(story.id)}">
+    <div class="split">
+      <div>
+        <p class="eyebrow reveal">${esc(story.eyebrow)}</p>
+        <h2 class="title reveal">${story.titleLines.map(esc).join("<br>")}</h2>
+        ${story.paragraphs.map(p => `<p class="lede reveal">${esc(p)}</p>`).join("")}
+        <div class="big-stats reveal">${story.stats.map(s =>
+          `<div><b>${esc(s.label)}</b><span>${esc(s.value)}</span></div>`).join("")}</div>
+      </div>
+      <figure class="reveal"><img src="${esc(story.image.src)}" alt="${esc(story.image.alt)}" loading="lazy"></figure>
+    </div>
+  </section>
+  <section class="section" id="${esc(visit.id)}">
+    <div class="split">
+      <figure class="reveal"><img src="${esc(visit.image.src)}" alt="${esc(visit.image.alt)}" loading="lazy"></figure>
+      <div>
+        <p class="eyebrow reveal">${esc(visit.eyebrow)}</p>
+        <h2 class="title reveal">${visit.titleLines.map(esc).join("<br>")}</h2>
+        <p class="address reveal">${esc(visit.address)}</p>
+        <p class="hours reveal"><b>${esc(visit.hoursLabel)}</b>${esc(visit.hoursText)}</p>
+        <a class="cta reveal" href="${esc(visit.cta.href)}" target="_blank" rel="noopener noreferrer">${esc(visit.cta.label)}</a>
+      </div>
+    </div>
+  </section>`;
+
+  $("#footer").innerHTML = `
+    <div class="foot-grid">${C.footer.columns.map(col => `<div>
+      <h4>${esc(col.title)}</h4>
+      ${col.links.map(l => `<a href="${esc(l.href)}"${/^https?:/.test(l.href) ? ' target="_blank" rel="noopener noreferrer"' : ""}>${esc(l.label)}</a>`).join("")}
+    </div>`).join("")}</div>
+    <div class="foot-word">${esc(C.brand.wordmark)}</div>
+    <p class="tagline">${esc(C.brand.tagline || "")}</p>`;
+
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (e.isIntersecting){ e.target.classList.add("in"); io.unobserve(e.target); }
+  }), {threshold:.12});
+  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+}
+
+/* ---------- Géométrie du scroll ---------- */
+function layoutFilm(){
+  $(".film-track").style.height = (C.film.scrollVh || 600) + "vh";
+  resizeCanvas();
+}
+function resizeCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  drawFilm(Math.round(currentFrame), true);
+}
+function scrollProgress(){
+  const track = $(".film-track");
+  const range = track.offsetHeight - innerHeight;
+  return range > 0 ? clamp01(scrollY / range) : 0;
+}
+
+/* ---------- Dessin cover ---------- */
+function drawCover(src, sw, sh){
+  const cw = canvas.width, ch = canvas.height;
+  const scale = Math.max(cw / sw, ch / sh);
+  const w = sw * scale, h = sh * scale;
+  ctx.drawImage(src, (cw - w) / 2, (ch - h) / 2, w, h);
+}
+
+/* ---------- Stills d'ancrage (fallback + amorce) ---------- */
+const stillImgs = new Map();   // frame -> HTMLImageElement
+function loadStills(){
+  for (const s of C.film.stills){
+    const img = new Image();
+    img.src = s.src;
+    img.onload = () => { stillImgs.set(s.frame, img); drawFilm(Math.round(currentFrame), true); };
+  }
+}
+function nearestStill(frame){
+  let best = null, bestDist = Infinity;
+  for (const [f, img] of stillImgs){
+    const d = Math.abs(f - frame);
+    if (d < bestDist){ bestDist = d; best = img; }
+  }
+  return best;
+}
+
+/* ---------- Moteur A : WebCodecs (desktop) ---------- */
+const frameCache = new Map();  // frame globale -> ImageBitmap (LRU simple)
+const CACHE_MAX = 240;
+let framesReceived = 0;
+let worker = null;
+
+function cachePut(frame, bitmap){
+  if (frameCache.has(frame)){ frameCache.get(frame).close?.(); frameCache.delete(frame); }
+  frameCache.set(frame, bitmap);
+  while (frameCache.size > CACHE_MAX){
+    const oldest = frameCache.keys().next().value;
+    frameCache.get(oldest).close?.();
+    frameCache.delete(oldest);
+  }
+}
+function cachedFrame(frame){
+  if (frameCache.has(frame)){
+    const bmp = frameCache.get(frame);
+    frameCache.delete(frame); frameCache.set(frame, bmp);   // LRU touch
+    return bmp;
+  }
+  // frame voisine la plus proche déjà décodée
+  for (let d = 1; d <= 12; d++){
+    if (frameCache.has(frame - d)) return frameCache.get(frame - d);
+    if (frameCache.has(frame + d)) return frameCache.get(frame + d);
+  }
+  return null;
+}
+
+const WORKER_SRC = `
+"use strict";
+/* Worker de décodage : mp4box.js (démux) + VideoDecoder (WebCodecs).
+   Reçoit des URLs ABSOLUES (un worker Blob n'a pas de base document). */
+importScripts(self.__MP4BOX_URL__);
+self.onmessage = async (e) => {
+  const { clips } = e.data;   // [{url, offset}]
+  for (const clip of clips){
+    try { await decodeClip(clip.url, clip.offset); }
+    catch (err){ self.postMessage({ type:"error", message:String(err) }); }
+  }
+  self.postMessage({ type:"done" });
+};
+async function decodeClip(url, offset){
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("fetch " + res.status + " " + url);
+  const buf = await res.arrayBuffer();
+  buf.fileStart = 0;
+  const file = MP4Box.createFile();
+  const info = await new Promise((resolve, reject) => {
+    file.onReady = resolve; file.onError = reject;
+    file.appendBuffer(buf); file.flush();
+  });
+  const track = info.videoTracks[0];
+  if (!track) throw new Error("no video track " + url);
+  const entry = file.getTrackById(track.id).mdia.minf.stbl.stsd.entries[0];
+  let description = null;
+  const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+  if (box){
+    const stream = new DataStream(undefined, 0, DataStream.BIG_ENDIAN);
+    box.write(stream);
+    description = new Uint8Array(stream.buffer, 8);   // sans l'en-tête de box
+  }
+  let frameIndex = 0;
+  const pending = [];
+  const decoder = new VideoDecoder({
+    output: async (frame) => {
+      const idx = offset + frameIndex++;
+      try {
+        const bmp = await createImageBitmap(frame);
+        self.postMessage({ type:"frame", frame:idx, bitmap:bmp }, [bmp]);
+      } catch (_) {}
+      frame.close();
+    },
+    error: (err) => self.postMessage({ type:"error", message:String(err) })
+  });
+  /* Ne pas déclarer un niveau supérieur au réel (ex. avc1.64003E = niveau 6.2
+     pour du 1080p) : certains décodeurs rejettent la configuration.
+     On demande au navigateur ce qu'il supporte, du plus fidèle au plus simple. */
+  const candidates = [
+    track.codec,
+    "avc1.640028", "avc1.64001F", "avc1.4D4028", "avc1.42E01E"
+  ].filter((c, i, a) => c && a.indexOf(c) === i);
+  let configured = false;
+  for (const codec of candidates){
+    const config = {
+      codec, codedWidth: track.video.width, codedHeight: track.video.height,
+      description: description || undefined
+    };
+    try {
+      const support = await VideoDecoder.isConfigSupported(config);
+      if (support.supported){ decoder.configure(config); configured = true; break; }
+    } catch (_) {}
+  }
+  if (!configured) throw new Error("aucune configuration VideoDecoder supportée pour " + url);
+  file.setExtractionOptions(track.id, null, { nbSamples: 1000 });
+  file.onSamples = (id, user, samples) => {
+    for (const s of samples){
+      pending.push(new EncodedVideoChunk({
+        type: s.is_sync ? "key" : "delta",
+        timestamp: Math.round(1e6 * s.cts / s.timescale),
+        duration: Math.round(1e6 * s.duration / s.timescale),
+        data: s.data
+      }));
+    }
+  };
+  file.start();
+  // Les chunks arrivent en ordre de décodage (DTS) et DOIVENT être poussés
+  // dans cet ordre : avec des B-frames, trier par timestamp (PTS) casse le
+  // décodage (EncodingError). Le compteur de sortie suit l'ordre de
+  // présentation, donc l'indexation des frames reste correcte.
+  for (const chunk of pending){
+    while (decoder.decodeQueueSize > 24) await new Promise(r => setTimeout(r, 4));
+    decoder.decode(chunk);
+  }
+  await decoder.flush();
+  decoder.close();
+}
+`;
+
+function startWorkerDecode(){
+  if (!("VideoDecoder" in window) || typeof OffscreenCanvas === "undefined"){
+    startVideoFallback(); return;
+  }
+  try {
+    const mp4boxUrl = new URL("vendor/mp4box.all.min.js", document.baseURI).href;
+    const src = "self.__MP4BOX_URL__ = " + JSON.stringify(mp4boxUrl) + ";\n" + WORKER_SRC;
+    worker = new Worker(URL.createObjectURL(
+      new Blob([src], {type:"text/javascript"})));
+  } catch (_) { startVideoFallback(); return; }
+
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "frame"){
+      framesReceived++;
+      cachePut(m.frame, m.bitmap);
+      if (Math.abs(m.frame - currentFrame) <= 1) drawFilm(Math.round(currentFrame), true);
+    } else if (m.type === "error"){
+      console.warn("[scroll-film] decode:", m.message);
+      if (framesReceived === 0) startVideoFallback();
+    }
+  };
+  worker.onerror = () => { if (framesReceived === 0) startVideoFallback(); };
+
+  /* URLs absolues : le worker Blob ne peut pas résoudre les chemins relatifs.
+     C'est LE bug historique Moon Croissant (fallback silencieux sur les stills). */
+  const clips = C.film.clips.map((clip, i) => ({
+    url: new URL(clip.src, document.baseURI).href,
+    offset: OFFSETS[i]
+  }));
+  worker.postMessage({ clips });
+
+  setTimeout(() => { if (framesReceived === 0) startVideoFallback(); }, 4000);
+}
+
+/* ---------- Moteur B : vidéo native (mobile / WebKit) ---------- */
+let fallbackVideos = null;
+function startVideoFallback(){
+  if (fallbackVideos) return;
+  fallbackVideos = C.film.clips.map(clip => {
+    const v = document.createElement("video");
+    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.src = new URL(clip.mobileSrc || clip.src, document.baseURI).href;
+    v.addEventListener("seeked", () => drawFilm(Math.round(currentFrame), true));
+    v.load();
+    return v;
+  });
+  console.info("[scroll-film] fallback vidéo native actif");
+}
+function drawFromVideo(frame){
+  if (!fallbackVideos) return false;
+  let i = 0;
+  while (i < C.film.clips.length - 1 && frame >= OFFSETS[i] + C.film.clips[i].frames) i++;
+  const v = fallbackVideos[i];
+  if (!v || v.readyState < 2 || !v.videoWidth) return false;
+  const localTime = (frame - OFFSETS[i]) / (C.film.fps || 25);
+  if (!v.seeking && Math.abs(v.currentTime - localTime) > 0.04){
+    if (typeof v.fastSeek === "function") v.fastSeek(localTime);
+    else v.currentTime = localTime;
+  }
+  drawCover(v, v.videoWidth, v.videoHeight);
+  return true;
+}
+
+/* ---------- Dessin d'une frame ---------- */
+let lastDrawn = -1;
+function drawFilm(frame, force){
+  frame = Math.max(0, Math.min(TOTAL - 1, frame));
+  if (!force && frame === lastDrawn) return;
+  const bmp = cachedFrame(frame);
+  if (bmp){ drawCover(bmp, bmp.width, bmp.height); lastDrawn = frame; return; }
+  if (drawFromVideo(frame)){ lastDrawn = frame; return; }
+  const still = nearestStill(frame);
+  if (still){ drawCover(still, still.naturalWidth, still.naturalHeight); lastDrawn = frame; }
+}
+
+/* ---------- Beats + hero selon la progression ---------- */
+function updateOverlays(p){
+  const heroFade = 1 - clamp01(p / 0.07);
+  $("#hero-ui").style.opacity = heroFade;
+  $("#hero-card").style.opacity = heroFade;
+  $(".scroll-hint").style.opacity = heroFade * .85;
+  const beats = C.beats;
+  document.querySelectorAll(".beat").forEach((el, i) => {
+    const at = beats[i].at;
+    const next = i + 1 < beats.length ? beats[i + 1].at : 1.04;
+    const span = next - at;
+    const local = (p - at) / span;                    // 0 à l'ancre, 1 à la suivante
+    const fadeIn = clamp01(local / 0.22);
+    const fadeOut = 1 - clamp01((local - 0.78) / 0.22);
+    const o = Math.min(fadeIn, fadeOut);
+    el.style.opacity = o;
+    el.querySelectorAll(".ln").forEach((ln, j) => {
+      const t = smooth(clamp01(fadeIn * 1.4 - j * 0.18));
+      ln.style.transform = `translateY(${26 * (1 - t)}px)`;
+      ln.style.opacity = t;
+    });
+  });
+}
+
+/* ---------- Boucle principale : scroll -> frame lissée ---------- */
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tick(){
+  const p = scrollProgress();
+  targetFrame = p * (TOTAL - 1);
+  currentFrame = reduced ? targetFrame : lerp(currentFrame, targetFrame, 0.16);
+  if (Math.abs(targetFrame - currentFrame) < 0.01) currentFrame = targetFrame;
+  drawFilm(Math.round(currentFrame));
+  updateOverlays(p);
+  requestAnimationFrame(tick);
+}
+
+/* Lenis-like : inertie douce sans dépendance (molette uniquement, desktop).
+   Le tactile garde le scroll natif + le lissage de frame ci-dessus. */
+function enableWheelInertia(){
+  if (reduced || matchMedia("(pointer: coarse)").matches) return;
+  let virtualY = scrollY, raf = null;
+  addEventListener("wheel", (e) => {
+    if (e.ctrlKey) return;
+    e.preventDefault();
+    virtualY = Math.max(0, Math.min(
+      document.documentElement.scrollHeight - innerHeight,
+      virtualY + e.deltaY));
+    if (!raf){
+      const step = () => {
+        const y = lerp(scrollY, virtualY, 0.11);
+        scrollTo(0, y);
+        if (Math.abs(virtualY - y) > 0.5) raf = requestAnimationFrame(step);
+        else { scrollTo(0, virtualY); raf = null; }
+      };
+      raf = requestAnimationFrame(step);
+    }
+  }, {passive:false});
+  addEventListener("scroll", () => { if (!raf) virtualY = scrollY; }, {passive:true});
+}
+
+/* ---------- Boot ---------- */
+(async function boot(){
+  C = await (await fetch("content.json")).json();
+  OFFSETS = []; TOTAL = 0;
+  for (const clip of C.film.clips){ OFFSETS.push(TOTAL); TOTAL += clip.frames; }
+  renderContent();
+  layoutFilm();
+  loadStills();
+  addEventListener("resize", layoutFilm);
+  startWorkerDecode();
+  enableWheelInertia();
+  requestAnimationFrame(tick);
+  console.info(`[scroll-film] ${TOTAL} frames, ${C.film.clips.length} clips, ${C.beats.length} beats`);
+})();
+</script>
+</body>
+</html>
