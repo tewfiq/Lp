@@ -34,6 +34,12 @@ img{display:block;max-width:100%}
 .film-sticky canvas{position:absolute;inset:0;width:100%;height:100%}
 .film-sticky video.film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .film-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28),transparent 30%,transparent 62%,rgba(0,0,0,.42));pointer-events:none}
+.film-loader{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);width:min(220px,60vw);
+  opacity:0;transition:opacity .4s linear;pointer-events:none;text-align:center}
+.film-loader.on{opacity:1}
+.film-loader .bar{height:2px;background:rgba(255,250,242,.25);border-radius:2px;overflow:hidden}
+.film-loader .bar i{display:block;height:100%;width:0;background:var(--cream);transition:width .25s linear}
+.film-loader .pct{margin-top:10px;font-size:11px;letter-spacing:.3em;opacity:.85}
 .hero-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
   padding:clamp(20px,4vw,48px);pointer-events:none;transition:opacity .25s linear}
 .hero-ui .intro{max-width:34ch;font-size:clamp(15px,1.6vw,19px);line-height:1.45;text-shadow:0 1px 18px rgba(0,0,0,.55)}
@@ -132,6 +138,7 @@ footer{background:var(--ink);color:var(--cream);padding:clamp(64px,9vw,110px) cl
     </div>
     <aside class="hero-card" id="hero-card"></aside>
     <div id="beats"></div>
+    <div class="film-loader" id="film-loader"><div class="bar"><i></i></div><div class="pct"></div></div>
     <div class="scroll-hint">SCROLL</div>
   </div>
 </section>
@@ -454,46 +461,88 @@ function startWorkerDecode(){
 }
 
 /* ---------- Moteur B : vidéo native affichée (mobile / WebKit) ----------
-   Les <video> sont posées DANS la scène (object-fit:cover) et scrubées par
-   currentTime. JAMAIS de drawImage(video) dans un canvas à chaque frame :
-   sur WebKit, chaque copie force un readback GPU->CPU et la rafale de seeks
-   qui l'accompagne fait tuer l'onglet (reload puis crash, constaté iPhone
-   18/12/2026, même après le contournement WebCodecs). Ici le compositeur
-   affiche la vidéo directement ; le canvas ne sert plus qu'aux stills
-   d'amorce, sous les vidéos. Seeks throttlés : un seul en vol par vidéo,
-   cible mémorisée, jamais de fastSeek. */
+   Les <video> sont posées DANS la scène (object-fit:cover), le compositeur
+   les présente directement. JAMAIS de drawImage(video) dans un canvas à
+   chaque frame : readback GPU->CPU permanent + rafale de seeks = onglet tué
+   par WebKit (reload puis crash, constaté iPhone 18/12/2026).
+   Le scrub ne seeke pas frame par frame : un seek iOS prend ~100-300 ms,
+   donc à 60 fps on ne voit qu'une succession d'images. À la place, la vidéo
+   JOUE en continu (muette) et le scroll pilote son playbackRate pour la
+   faire rattraper la position cible ; seek seulement sur gros écart
+   (saut de scroll, rembobinage). Préchargement complet des clips en blob
+   avec loader : un seek dans une zone non bufferisée part en réseau et
+   casse l'effet — tout doit être local avant de scrubber. */
 let fallbackVideos = null;
 let activeClip = -1;
+let filmReady = false;
+
+function setLoader(pct){
+  const el = $("#film-loader");
+  if (!el) return;
+  if (pct >= 100){ el.classList.remove("on"); return; }
+  el.classList.add("on");
+  el.querySelector(".bar i").style.width = pct + "%";
+  el.querySelector(".pct").textContent = pct + " %";
+}
+
+async function preloadClips(){
+  const urls = C.film.clips.map(c => new URL(c.mobileSrc || c.src, document.baseURI).href);
+  const sizes = await Promise.all(urls.map(async u => {
+    try { const r = await fetch(u, {method:"HEAD"});
+      return parseInt(r.headers.get("content-length") || "0", 10) || 0;
+    } catch (_) { return 0; }
+  }));
+  const totalBytes = sizes.reduce((a, b) => a + b, 0);
+  let loaded = 0;
+  const blobs = await Promise.all(urls.map(async u => {
+    const res = await fetch(u);
+    if (!res.body || !totalBytes) return res.blob();
+    const reader = res.body.getReader();
+    const chunks = [];
+    for (;;){
+      const {done, value} = await reader.read();
+      if (done) break;
+      chunks.push(value); loaded += value.length;
+      setLoader(Math.min(99, Math.round(loaded / totalBytes * 100)));
+    }
+    return new Blob(chunks, {type:"video/mp4"});
+  }));
+  return blobs.map(b => URL.createObjectURL(b));
+}
+
 function startVideoFallback(){
   if (fallbackVideos) return;
   const stage = $("#film-sticky");
-  fallbackVideos = C.film.clips.map((clip, i) => {
+  fallbackVideos = C.film.clips.map(() => {
     const v = document.createElement("video");
     v.className = "film-video";
     v.muted = true; v.playsInline = true;
     v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
-    v.preload = i === 0 ? "auto" : "metadata";
-    v.src = new URL(clip.mobileSrc || clip.src, document.baseURI).href;
+    v.preload = "auto";
     v.style.opacity = "0";
-    v._want = null;
-    v.addEventListener("seeked", () => {
-      if (v._want != null && Math.abs(v.currentTime - v._want) > 0.04){
-        const t = v._want; v._want = null; v.currentTime = t;
-      } else v._want = null;
-    });
-    /* iOS ne décode la première frame qu'après un play() : on amorce chaque
-       vidéo en la jouant muette un instant, puis pause. */
-    v.addEventListener("loadeddata", () => {
-      const p = v.play();
-      if (p) p.then(() => { v.pause(); }).catch(() => {});
-    }, {once:true});
     stage.insertBefore(v, stage.querySelector(".film-shade"));
     return v;
   });
-  console.info("[scroll-film] fallback vidéo native actif (affichage direct)");
+  setLoader(0);
+  preloadClips().then(srcs => {
+    fallbackVideos.forEach((v, i) => { v.src = srcs[i]; v.load(); });
+    filmReady = true;
+    setLoader(100);
+    console.info("[scroll-film] clips mobile préchargés, scrub par playbackRate");
+  }).catch(err => {
+    /* Réseau KO : repli sur les URLs directes, le scrub marchera en streaming. */
+    console.warn("[scroll-film] préchargement échoué, URLs directes", err);
+    fallbackVideos.forEach((v, i) => {
+      v.src = new URL(C.film.clips[i].mobileSrc || C.film.clips[i].src, document.baseURI).href;
+      v.load();
+    });
+    filmReady = true;
+    setLoader(100);
+  });
 }
+
 function scrubVideo(frame){
-  if (!fallbackVideos) return false;
+  if (!fallbackVideos || !filmReady) return false;
   let i = 0;
   while (i < C.film.clips.length - 1 && frame >= OFFSETS[i] + C.film.clips[i].frames) i++;
   const v = fallbackVideos[i];
@@ -502,13 +551,34 @@ function scrubVideo(frame){
     activeClip = i;
     fallbackVideos.forEach((el, j) => {
       el.style.opacity = j === i ? "1" : "0";
-      if (j === i + 1 && el.preload !== "auto"){ el.preload = "auto"; el.load(); }
+      if (j !== i && !el.paused) el.pause();
     });
   }
-  const localTime = (frame - OFFSETS[i]) / (C.film.fps || 25);
-  if (Math.abs(v.currentTime - localTime) > 0.04){
-    if (v.seeking) v._want = localTime;
-    else v.currentTime = localTime;
+  const target = (frame - OFFSETS[i]) / (C.film.fps || 25);
+  const delta = target - v.currentTime;
+  /* La cible bouge-t-elle encore ? Si le scroll est arrêté, la vidéo doit
+     s'arrêter SUR la cible, pas la dépasser en lecture libre. */
+  const moving = Math.abs(targetFrame - currentFrame) >= 0.5;
+  if (Math.abs(delta) > 0.6){
+    /* Gros écart (saut, rembobinage) : un seek, puis on repart en lecture. */
+    if (!v.seeking) v.currentTime = Math.max(0, target);
+    if (v.paused) v.play().catch(() => {});
+    v.playbackRate = 1;
+  } else if (delta < -0.04){
+    /* Cible derrière nous : iOS ne joue pas à l'envers, seek direct
+       (clip local en blob, seek rapide). */
+    if (!v.seeking) v.currentTime = Math.max(0, target);
+    if (!moving && !v.paused) v.pause();
+  } else if (delta < 0.04){
+    if (!v.paused) v.pause();
+    if (Math.abs(delta) > 0.015 && !v.seeking) v.currentTime = Math.max(0, target);
+  } else {
+    /* Rattrapage en lecture : rate proportionnel à l'écart, borné.
+       Scroll arrêté : rate < 1 pour atterrir sans dépasser. */
+    if (v.paused) v.play().catch(() => {});
+    v.playbackRate = moving
+      ? Math.max(0.25, Math.min(4, 1 + delta * 3))
+      : Math.max(0.25, Math.min(1, delta * 3));
   }
   return true;
 }
@@ -557,7 +627,9 @@ function tick(){
   /* Au repos (pas de scroll), ne rien faire : ni seek, ni redraw, ni écriture
      DOM. Une boucle rAF qui travaille en permanence sur mobile finit par
      faire tuer l'onglet par WebKit. */
-  if (p !== lastP || Math.abs(targetFrame - currentFrame) >= 0.01){
+  const videoCatching = fallbackVideos && activeClip >= 0 &&
+    fallbackVideos[activeClip] && !fallbackVideos[activeClip].paused;
+  if (p !== lastP || Math.abs(targetFrame - currentFrame) >= 0.01 || videoCatching){
     lastP = p;
     targetFrame = p * (TOTAL - 1);
     currentFrame = reduced ? targetFrame : lerp(currentFrame, targetFrame, 0.16);
