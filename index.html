@@ -32,6 +32,7 @@ img{display:block;max-width:100%}
 .film-track{position:relative}
 .film-sticky{position:sticky;top:0;height:100svh;overflow:hidden;background:#000}
 .film-sticky canvas{position:absolute;inset:0;width:100%;height:100%}
+.film-sticky video.film-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .film-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28),transparent 30%,transparent 62%,rgba(0,0,0,.42));pointer-events:none}
 .hero-ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
   padding:clamp(20px,4vw,48px);pointer-events:none;transition:opacity .25s linear}
@@ -452,32 +453,63 @@ function startWorkerDecode(){
   setTimeout(() => { if (framesReceived === 0) startVideoFallback(); }, 4000);
 }
 
-/* ---------- Moteur B : vidéo native (mobile / WebKit) ---------- */
+/* ---------- Moteur B : vidéo native affichée (mobile / WebKit) ----------
+   Les <video> sont posées DANS la scène (object-fit:cover) et scrubées par
+   currentTime. JAMAIS de drawImage(video) dans un canvas à chaque frame :
+   sur WebKit, chaque copie force un readback GPU->CPU et la rafale de seeks
+   qui l'accompagne fait tuer l'onglet (reload puis crash, constaté iPhone
+   18/12/2026, même après le contournement WebCodecs). Ici le compositeur
+   affiche la vidéo directement ; le canvas ne sert plus qu'aux stills
+   d'amorce, sous les vidéos. Seeks throttlés : un seul en vol par vidéo,
+   cible mémorisée, jamais de fastSeek. */
 let fallbackVideos = null;
+let activeClip = -1;
 function startVideoFallback(){
   if (fallbackVideos) return;
-  fallbackVideos = C.film.clips.map(clip => {
+  const stage = $("#film-sticky");
+  fallbackVideos = C.film.clips.map((clip, i) => {
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.className = "film-video";
+    v.muted = true; v.playsInline = true;
+    v.setAttribute("muted", ""); v.setAttribute("playsinline", "");
+    v.preload = i === 0 ? "auto" : "metadata";
     v.src = new URL(clip.mobileSrc || clip.src, document.baseURI).href;
-    v.addEventListener("seeked", () => drawFilm(Math.round(currentFrame), true));
-    v.load();
+    v.style.opacity = "0";
+    v._want = null;
+    v.addEventListener("seeked", () => {
+      if (v._want != null && Math.abs(v.currentTime - v._want) > 0.04){
+        const t = v._want; v._want = null; v.currentTime = t;
+      } else v._want = null;
+    });
+    /* iOS ne décode la première frame qu'après un play() : on amorce chaque
+       vidéo en la jouant muette un instant, puis pause. */
+    v.addEventListener("loadeddata", () => {
+      const p = v.play();
+      if (p) p.then(() => { v.pause(); }).catch(() => {});
+    }, {once:true});
+    stage.insertBefore(v, stage.querySelector(".film-shade"));
     return v;
   });
-  console.info("[scroll-film] fallback vidéo native actif");
+  console.info("[scroll-film] fallback vidéo native actif (affichage direct)");
 }
-function drawFromVideo(frame){
+function scrubVideo(frame){
   if (!fallbackVideos) return false;
   let i = 0;
   while (i < C.film.clips.length - 1 && frame >= OFFSETS[i] + C.film.clips[i].frames) i++;
   const v = fallbackVideos[i];
   if (!v || v.readyState < 2 || !v.videoWidth) return false;
+  if (i !== activeClip){
+    activeClip = i;
+    fallbackVideos.forEach((el, j) => {
+      el.style.opacity = j === i ? "1" : "0";
+      if (j === i + 1 && el.preload !== "auto"){ el.preload = "auto"; el.load(); }
+    });
+  }
   const localTime = (frame - OFFSETS[i]) / (C.film.fps || 25);
-  if (!v.seeking && Math.abs(v.currentTime - localTime) > 0.04){
-    if (typeof v.fastSeek === "function") v.fastSeek(localTime);
+  if (Math.abs(v.currentTime - localTime) > 0.04){
+    if (v.seeking) v._want = localTime;
     else v.currentTime = localTime;
   }
-  drawCover(v, v.videoWidth, v.videoHeight);
   return true;
 }
 
@@ -488,7 +520,7 @@ function drawFilm(frame, force){
   if (!force && frame === lastDrawn) return;
   const bmp = cachedFrame(frame);
   if (bmp){ drawCover(bmp, bmp.width, bmp.height); lastDrawn = frame; return; }
-  if (drawFromVideo(frame)){ lastDrawn = frame; return; }
+  if (scrubVideo(frame)){ lastDrawn = frame; return; }
   const still = nearestStill(frame);
   if (still){ drawCover(still, still.naturalWidth, still.naturalHeight); lastDrawn = frame; }
 }
@@ -519,13 +551,20 @@ function updateOverlays(p){
 
 /* ---------- Boucle principale : scroll -> frame lissée ---------- */
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let lastP = -1, lastOverlayP = -1;
 function tick(){
   const p = scrollProgress();
-  targetFrame = p * (TOTAL - 1);
-  currentFrame = reduced ? targetFrame : lerp(currentFrame, targetFrame, 0.16);
-  if (Math.abs(targetFrame - currentFrame) < 0.01) currentFrame = targetFrame;
-  drawFilm(Math.round(currentFrame));
-  updateOverlays(p);
+  /* Au repos (pas de scroll), ne rien faire : ni seek, ni redraw, ni écriture
+     DOM. Une boucle rAF qui travaille en permanence sur mobile finit par
+     faire tuer l'onglet par WebKit. */
+  if (p !== lastP || Math.abs(targetFrame - currentFrame) >= 0.01){
+    lastP = p;
+    targetFrame = p * (TOTAL - 1);
+    currentFrame = reduced ? targetFrame : lerp(currentFrame, targetFrame, 0.16);
+    if (Math.abs(targetFrame - currentFrame) < 0.01) currentFrame = targetFrame;
+    drawFilm(Math.round(currentFrame));
+    if (Math.abs(p - lastOverlayP) > 0.0005){ updateOverlays(p); lastOverlayP = p; }
+  }
   requestAnimationFrame(tick);
 }
 
@@ -561,7 +600,12 @@ function enableWheelInertia(){
   renderContent();
   layoutFilm();
   loadStills();
-  addEventListener("resize", layoutFilm);
+  /* Sur mobile, la barre d'URL qui se rétracte au scroll déclenche resize en
+     rafale : ne réagir qu'à un vrai changement de largeur (rotation). */
+  let lastW = innerWidth;
+  addEventListener("resize", () => {
+    if (innerWidth !== lastW){ lastW = innerWidth; layoutFilm(); }
+  });
   startWorkerDecode();
   enableWheelInertia();
   requestAnimationFrame(tick);
