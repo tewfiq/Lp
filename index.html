@@ -253,7 +253,10 @@ function layoutFilm(){
   resizeCanvas();
 }
 function resizeCanvas(){
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  /* DPR plafonné à 1,5 sur tactile : un canvas plein écran en DPR 3 coûte
+     ~4x la mémoire d'un DPR 1,5 pour un film 720p — et WebKit tue l'onglet. */
+  const cap = matchMedia("(pointer: coarse)").matches ? 1.5 : 2;
+  const dpr = Math.min(window.devicePixelRatio || 1, cap);
   canvas.width = Math.round(innerWidth * dpr);
   canvas.height = Math.round(innerHeight * dpr);
   drawFilm(Math.round(currentFrame), true);
@@ -410,7 +413,12 @@ async function decodeClip(url, offset){
 `;
 
 function startWorkerDecode(){
-  if (!("VideoDecoder" in window) || typeof OffscreenCanvas === "undefined"){
+  /* Mobile / tactile : jamais le moteur WebCodecs. Sur WebKit iOS, VideoDecoder
+     peut exister mais décoder 212 frames 1080p en ImageBitmap tue l'onglet
+     (crash mémoire constaté sur iPhone, Chrome iOS, 18/12/2026 : la page
+     mourait après ~3 s). Le fallback vidéo native all-intra est fait pour ça. */
+  if (matchMedia("(pointer: coarse)").matches ||
+      !("VideoDecoder" in window) || typeof OffscreenCanvas === "undefined"){
     startVideoFallback(); return;
   }
   try {
